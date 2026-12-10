@@ -1,6 +1,6 @@
 {
   "name": "expo-reteno-sdk",
-  "version": "2.5.4",
+  "version": "3.0.0",
   "description": "Expo wrapper for Reteno SDK",
   "main": "build/index.js",
   "types": "build/index.d.ts",
@@ -39,7 +39,7 @@
   },
   "homepage": "https://github.com/reteno-com/reteno-expo-sdk#readme",
   "devDependencies": {
-    "expo": "~58.0.26",
+    "expo": "~58.1.2",
     "expo-module-scripts": "^56.0.3",
     "react": "19.3.0",
     "react-native": "0.88.1",

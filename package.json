@@ -1,6 +1,6 @@
 {
   "name": "reteno-expo",
-  "version": "2.5.4",
+  "version": "3.0.0",
   "private": true,
   "workspaces": [
     "expo-reteno-sdk",
@@ -15,7 +15,7 @@
     "release:minor": "release-it minor"
   },
   "dependencies": {
-    "expo": "~58.0.26",
+    "expo": "~58.1.2",
     "react": "19.3.0",
     "react-native": "0.88.1"
   },
