@@ -411,7 +411,7 @@ Regression policy:
 
 ## 8. Execution log (Step 6)
 
-Android debug builds in the matrix use `-PreactNativeArchitectures=arm64-v8a` (disk space); Release builds on 54 and 58 should build all ABIs.
+Android Debug builds for 56, 57, 57-scene and 58 in the matrix above were built with `-PreactNativeArchitectures=arm64-v8a` (disk space); Release builds use all ABIs.
 
 Environment: Xcode 26.6, macOS (Darwin 25.5). Test projects are clean `create-expo-app` blank templates; placeholder SDK key and a dummy `google-services.json` (no real credentials).
 
@@ -427,7 +427,59 @@ Environment: Xcode 26.6, macOS (Darwin 25.5). Test projects are clean `create-ex
 | 57.0.34 `enableSceneSupport` | New | 21/21 | ✓ | ✓ | ✓ (arm64-v8a) | `UIApplicationSceneManifest` → `EXExpoAppSceneDelegate`; init inserted after `reactNativeFactory = factory` |
 | 58.0.26 / RN 0.88.1 | New | 20/20 | ✓ | ✓ | ✓ (arm64-v8a) | scene template: `SceneDelegate.swift` generated; `internal import`; also passed earlier in TestApp (Firebase mode) |
 
+**RC tarball (from HEAD 084d1f7):** `expo-reteno-sdk-3.0.0-rc.084d1f7.tgz`, 73 files, SHA-256 `313f3028167822ca255fcc7ad6329b92464556a86a105d9313b7686873539e21`; plugin tests 26/26; no fixtures/tests/tsbuildinfo/credentials/CHANGELOG inside. Supersedes the test tarball above for Release builds.
+
+**Release builds:**
+
+| SDK | Platform | Result | Notes |
+|---|---|---|---|
+| 58.0.26 (clean project, RC tarball) | Android Release (R8 `minifyEnabled=true`, **all ABIs**: arm64-v8a, armeabi-v7a, x86, x86_64) | ✓ | `apkanalyzer`: manifest-referenced classes (`ExpoRetenoClickReceiver`, `ExpoRetenoPushReceiver`, `RetenoMessagingService`, `RetenoNotificationGroupingRuleProvider`, `RetenoCustomReceiverInAppData`) are present in dex. Reteno core/fcm classes are renamed by R8; R8 correctness must be confirmed at runtime (push receive, click), not by static inspection. An earlier arm64-only Release also passed. |
+| 58.0.26 | iOS Release (iphonesimulator SDK, `-configuration Release`) | ✓ | Not a device archive/signing check. |
+| 54.0.36 New (clean project, RC tarball) | Android Release (R8, all ABIs) | ✓ | |
+| 54.0.36 New | iOS Release (iphonesimulator SDK) | ✓ | First attempt failed in the JS-bundle phase (`Unable to resolve module .../index.js`): the project lives under `/tmp` (symlink to `/private/tmp`), a path mismatch between Xcode and Metro. Passed with `ENTRY_FILE=index.js`; environment quirk, not an SDK issue. |
+| 54 Legacy | Android Release | pending (optional) | iOS Legacy blocked, see above |
+
 Debug matrix 54–58 (clean projects, test tarball) is complete: all green except 54 Legacy iOS (third-party `fmt`, see above).
 
 Not done yet: runtime smoke (§5.4), Release builds on 54 and 58 (all ABIs), on-device push runs, docs (`docs/android.md`, troubleshooting, CHANGELOG), final matrix on the final RC tarball.
 
+**Runtime smoke (TestApp copy, Expo 54.0.38, RC tarball `3.0.0-rc.084d1f7`, New Architecture):**
+
+Setup: isolated copy of `TestApp` (repo untouched) with Expo 54 dependencies (`expo install --fix`) and the RC tarball. Per-version differences of the local, git-ignored `app.json`: `expo-status-bar` must not be listed in `plugins` on 54 (no config plugin before 55+).
+
+| Platform | Build | Result |
+|---|---|---|
+| Android emulator (arm64-v8a, API 35) | Release, R8 on, all ABIs | App starts, 0 error-level log lines. Firebase initialized; Reteno `ApplyConfig` ✓, push token read ✓, `RegisterDevice` COMPLETED (device sent to server); `RetenoFirebaseMessagingService` created. One warning: `load base html version from server — no response (repeatable)`. R8 therefore did not break SDK startup. |
+| iOS simulator (iPhone 17, Release, Firebase mode) | Release for `iphonesimulator` | App starts and stays alive. Reteno calls `mobile-api.reteno.com/api/v1/device` and `/inapp/messages`; notification authorization requested. Firebase: `FirebaseMessaging` reports "APNS device token not set before retrieving FCM Token" (expected until the simulator gets an APNs token). Log line `[FirebaseCore][I-COR000003] default Firebase app has not yet been configured` appears at launch, before Firebase Messaging initializes normally. Plugin ordering is unchanged from 2.5.4 (Reteno init before `startReactNative`, `FirebaseApp.configure()` before `super.application`), so this is most likely pre-existing; not compared against 2.5.4 at runtime. |
+| Push delivery (FCM/APNs), notification click, cold start from push | pending | requires a real send from the Reteno panel |
+
+
+**On-device checks (physical iPhone, iOS 18.7.12, Firebase mode, TestApp via TestFlight, 2026-12):**
+
+| Expo SDK | Build | Push | In-app by rules (`key1` event) | Notes |
+|---|---|---|---|---|
+| 54 | earlier build | ✓ | ✓ | Reference behaviour reported by the tester. |
+| 55 | 632 | ✓ (delivered, clicked; delivery lag is the Reteno queue, up to ~20 min) | ✓ | |
+| 56 | 633 | ✓ | ✓ (after the app is restarted for a freshly created profile) | No SDK regression found. |
+
+Findings from the 55/56 investigation (reported as "push / in-app do not arrive"):
+
+- Signing, entitlements, SDK key and native pod versions (`Reteno 2.7.7`) are identical between 54 and 55. The iOS native code of `expo-reteno-sdk` is unchanged between those builds.
+- The in-app rule in the test campaign fires after the custom event `key1`. The demo app's default event name on the User Behaviour screen is `IN_APP_TRIGGER_EVENT`, which does not trigger that rule, so events logged with the default name never showed the in-app.
+- The test user was not created in Reteno because the email entered in the demo app was invalid. Neither the SDK nor the demo app validates email, and no error is surfaced. The demo app now validates the email format before sending (see `UserInformationView`).
+- In-app rules are not re-fetched when the profile changes mid-session. Native sources: iOS `getInAppMessages` runs after a successful device upsert and at startup; Android fetches the list in `StartSdkAction` and only re-checks segments (debounced 5 s) after a user attribute update. A freshly created profile showed the in-app only after the app was restarted. Reteno docs do not describe this; the exact trigger on iOS (whether `updateUserAttributes` always causes a device upsert) was not traced to the end.
+- Reteno docs: a published in-app can take 10-15 minutes to appear (cached list); segment membership is cached for about 5 minutes.
+
+Not verified on a device: Android push (FCM), iOS APNs mode, iOS Release build on a device, side-by-side run of the same new-user scenario on 55 and 56.
+
+**TestApp on Expo 58.1.2 (2026-12-10):**
+
+| Expo SDK | Result | Notes |
+|---|---|---|
+| 58.1.2 / RN 0.88.1 / React 19.3.0 | ✓ (TestApp, reported by the maintainer: everything works) | `expo install --check` clean. TestApp dependencies: `expo-status-bar ~58.0.6`, `react-native-screens ~4.31.0`. `expo-reteno-sdk` devDependency `expo` aligned to `~58.1.2` (otherwise yarn cannot link a single copy of `expo` in the workspace). Platforms/devices of this run are not recorded here. |
+
+Tester feedback on iOS (57 build): push could not be sent from the Reteno panel ("contact has no app token"), and in-app by rules did not arrive. Reported pattern: after `updateUserAttributes` in the first session no pushes arrive; after an app restart they do.
+
+- Code check: the module wrapper (`updateUserAttributes`) is a pass-through to `Reteno.updateUserAttributes`. The native iOS SDK (2.7.7) upserts the device with the new `externalUserId` in `SendUserOperation`, from a deferred queue (`forcePushEvents`), and again on the next start in `prepareOperationSequence`. Root cause is **not confirmed**; it needs debug logs of the first session and the contact's Devices tab before/after restart, plus a comparison on 54/58 and with the native `RetenoExample`.
+- The Cordova demo calls `forcePushData` after `setUserAttributes` (and after the permission request on iOS); the React Native demo and the TestApp did not.
+- TestApp now calls `Reteno.forcePushData()` after a successful `updateUserAttributes` (`UserInformationView`) to check whether this closes the gap. Result of that check: pending.
