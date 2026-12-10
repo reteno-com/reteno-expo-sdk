@@ -1,5 +1,5 @@
 /**
- * Config plugin integration tests (EXPO_UPGRADE_WORKFLOW.md §5.1–5.3).
+ * Config plugin integration tests (see plugin/TESTING.md).
  *
  * Runs the COMPILED plugin (plugin/build) through Expo's real mod compiler against
  * clean prebuild fixtures of Expo SDK 54–58 (plugin/__fixtures__), and checks:
