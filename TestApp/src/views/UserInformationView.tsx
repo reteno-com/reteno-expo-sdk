@@ -68,6 +68,8 @@ export const UserInformationView = () => {
         user: data,
       });
       console.log("[Reteno] updateUserAttributes: success");
+      await Reteno.forcePushData();
+      console.log("[Reteno] forcePushData: success");
     } catch (error) {
       console.error("[Reteno] updateUserAttributes: error", error);
     }
