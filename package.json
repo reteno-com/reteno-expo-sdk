@@ -31,7 +31,8 @@
     },
     "npm": {
       "publish": true,
-      "publishPath": "./expo-reteno-sdk"
+      "publishPath": "./expo-reteno-sdk",
+      "tag": "v2-lts"
     },
     "hooks": {
       "after:bump": "npm version ${version} --prefix ./expo-reteno-sdk --no-git-tag-version || true"

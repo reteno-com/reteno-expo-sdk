@@ -33,7 +33,8 @@
   "author": "mobile-sdk@reteno.com",
   "license": "MIT",
   "publishConfig": {
-    "registry": "https://registry.npmjs.org/"
+    "registry": "https://registry.npmjs.org/",
+    "tag": "v2-lts"
   },
   "homepage": "https://github.com/reteno-com/reteno-expo-sdk#readme",
   "devDependencies": {
