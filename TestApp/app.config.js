@@ -2,11 +2,11 @@ const {
   withAppBuildGradle,
   withAndroidManifest,
   withDangerousMod,
-} = require("@expo/config-plugins");
+} = require("expo/config-plugins");
 const fs = require("fs");
 const path = require("path");
 
-const ANDROID_VERSION = process.env.ANDROID_VERSION || "1.1.18";
+const ANDROID_VERSION = process.env.ANDROID_VERSION || "1.2.4";
 
 function withAndroidVersion(config, version) {
   return withAppBuildGradle(config, (c) => {

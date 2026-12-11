@@ -1,6 +1,7 @@
 import Reteno from "expo-reteno-sdk";
 import { useState } from "react";
 import {
+  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,12 @@ import {
 } from "react-native";
 import { Block, Button, Input, ScreenContainer } from "src/components";
 import { USER_TOKEN, useUser } from "src/UserContext";
+
+// Basic format check only. The SDK does not validate email: an invalid value is
+// accepted silently and the contact is never created in Reteno.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const isValidEmail = (value: string) => EMAIL_PATTERN.test(value.trim());
 
 export const UserInformationView = () => {
   const { user, setUser } = useUser();
@@ -30,13 +37,23 @@ export const UserInformationView = () => {
     }));
   };
 
+  const ensureValidEmail = () => {
+    if (user.email && !isValidEmail(user.email)) {
+      Alert.alert("Invalid email", `"${user.email}" is not a valid email address.`);
+      return false;
+    }
+    return true;
+  };
+
   const handleSetAttributes = async (disableFields = true) => {
+    if (!ensureValidEmail()) return;
+
     const data = {
       userAttributes: {
         firstName: user.firstName,
         lastName: user.lastName,
         phone: user.phone,
-        email: user.email,
+        email: user.email.trim(),
         languageCode: user.languageCode,
         timeZone: user.timeZone,
         marketId,
@@ -51,6 +68,8 @@ export const UserInformationView = () => {
         user: data,
       });
       console.log("[Reteno] updateUserAttributes: success");
+      await Reteno.forcePushData();
+      console.log("[Reteno] forcePushData: success");
     } catch (error) {
       console.error("[Reteno] updateUserAttributes: error", error);
     }
@@ -99,6 +118,8 @@ export const UserInformationView = () => {
   };
 
   const handleSetMultiAccountAttributes = async () => {
+    if (!ensureValidEmail()) return;
+
     try {
       await Reteno.updateMultiAccountUserAttributes(
         {
