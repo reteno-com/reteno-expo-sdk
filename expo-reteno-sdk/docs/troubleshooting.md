@@ -157,19 +157,30 @@ Since v3.0.0 the plugin no longer edits Gradle files. Expo applies the Google Se
 
 Then run `npx expo prebuild --clean`. If you previously added the Google Services classpath, the `com.google.gms.google-services` plugin or `com.reteno:*` dependencies to Gradle manually (including Kotlin DSL), remove them: Expo and the module provide them now, and duplicates can break the build.
 
-### Build fails: `minSdkVersion` too low
+### Reteno does not work on Android 7.1 or lower
 
-Reteno Android SDK requires `minSdkVersion` 26.
+Reteno Android SDK artifacts build from API 21, so you do not need to raise `minSdkVersion` to integrate it (Expo 54–58 default is 24). Reteno functionality is available on Android 8.0 (API 26) and newer; on API 24–25 devices the SDK does nothing: the device is not registered as a Reteno contact and receives no Reteno push notifications. This is intentional.
+
+If the app should not be installable on those devices, raise `minSdkVersion` with the `expo-build-properties` plugin (`android.minSdkVersion` is not an Expo config field and is ignored):
 
 ```json
 {
   "expo": {
-    "android": {
-      "minSdkVersion": 26
-    }
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
+    ]
   }
 }
 ```
+
+Then run `npx expo prebuild --clean`.
 
 ### Push notifications not received on Android
 

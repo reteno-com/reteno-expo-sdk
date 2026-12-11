@@ -43,10 +43,7 @@ Set `android.sdkAccessToken` in the plugin config. The plugin writes it to `Andr
           }
         }
       ]
-    ],
-    "android": {
-      "minSdkVersion": 26
-    }
+    ]
   }
 }
 ```
@@ -67,10 +64,7 @@ Omit `android.sdkAccessToken`:
           "android": {}
         }
       ]
-    ],
-    "android": {
-      "minSdkVersion": 26
-    }
+    ]
   }
 }
 ```
@@ -174,7 +168,7 @@ Values must be Android resource references (`@drawable/...` or `@mipmap/...` for
 
 ## Notes
 
-- Required Android `minSdkVersion` is `26`.
+- **Minimum Android version.** Your app can keep Expo's default `minSdkVersion` (24 on Expo 54–58). The Reteno Android artifacts build from API 21, and Reteno functionality is available on Android 8.0 (API 26) and newer; on Android 7.1 and lower the SDK does nothing (the device is not registered as a Reteno contact and receives no Reteno push notifications). Raise `minSdkVersion` to 26 with the `expo-build-properties` plugin (`npx expo install expo-build-properties`) only if the app should not be installable on API 24–25 devices. `android.minSdkVersion` is not an Expo config field and is ignored.
 - Android Gradle files are not modified by the plugin, so Groovy and Kotlin DSL projects are handled the same way.
 - After upgrading to v2.0.0, run `npx expo prebuild --clean` to apply the updated manifest and FCM service configuration.
 - After upgrading to v3.0.0 (Expo SDK 54–58), set `android.googleServicesFile` in your Expo config and run `npx expo prebuild --clean` once. Remove any manual Reteno or Google Services Gradle edits you added earlier to avoid duplicates.
