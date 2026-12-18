@@ -29,6 +29,21 @@ npm run test:plugin   # compiles the plugin, then runs node --test plugin/__test
 
 Run it after every change in `plugin/src`. The tests import `plugin/build`, so a stale build gives stale results (`test:plugin` rebuilds it first).
 
+## TestApp push modes
+
+From `TestApp`, choose a mode before building:
+
+```sh
+npm run prebuild:reteno                 # Reteno-only native build for routine tests
+npm run prebuild:coexistence            # Reteno + expo-notifications for coexistence tests
+```
+
+Both commands regenerate the native projects with `expo prebuild --clean`. Pass `-- --platform ios` or `-- --platform android` to regenerate just one platform. The mode is baked into the generated `ios/` and `android/` projects: `npm run ios` / `npm run android` build whichever mode was prebuilt last, so run the matching `prebuild:*` command again to switch. The `restart:*` and `*:testflight` scripts always prebuild the Reteno-only mode.
+
+Then rebuild with `npm run ios` or `npm run android`. The Reteno-only mode excludes `expo-notifications` from native autolinking. The coexistence screen is available when the rebuilt app includes the native module.
+
+For an Android tester APK, run `npm run android:apk` for Reteno-only or `npm run android:apk:coexistence` for Reteno + Expo Notifications. Each mode runs the matching Android prebuild and then `assembleRelease`. Both write to `android/app/build/outputs/apk/release/app-release.apk`, so save the first APK before building the other.
+
 ## Adding a new Expo SDK
 
 1. Create a clean project: `create-expo-app --template blank-typescript@sdk-<N> --no-install`, install, pin `expo` to the latest patch of that SDK.
