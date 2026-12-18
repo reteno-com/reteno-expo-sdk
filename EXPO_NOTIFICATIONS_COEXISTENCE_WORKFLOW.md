@@ -8,7 +8,7 @@ Implementation status:
 |---|---|
 | Android: `RetenoMessagingService`, `ExpoNotificationsBridge`, `consumer-rules.pro` | Done. `compileDebugKotlin` passes in `TestApp` (Expo 58) |
 | iOS: `RetenoNotificationForwarder`, `RetenoNotificationsAppDelegateSubscriber`, `appDelegateSubscribers` entry, `registerForRemoteNotifications` restore | Done. `xcodebuild` of the `ExpoRetenoSdk` pod passes (simulator, Expo 58) |
-| Documentation (`push-notifications.md`, `troubleshooting.md`) | Done (short form); `android.md`/`ios.md` not yet extended |
+| Documentation (`push-notifications.md`, `troubleshooting.md`, `android.md`, `ios.md`) | Done |
 | Version bump to 3.1.0 | Done (`package.json` files, `docs/README.md`) |
 | `TestApp` with `expo-notifications` and the section 6 tests | **Not done** |
 | iOS prototype checks on Expo 54/57 (class names, subscriber order, cold start) | **Not done** |
@@ -84,6 +84,7 @@ Behavior:
 Access to Expo is through reflection, with no build-time dependency on `expo-notifications`:
 - Class `expo.modules.notifications.service.delegates.FirebaseMessagingDelegate`, constructor `(Context)`, methods `onMessageReceived(RemoteMessage)`, `onNewToken(String)`, `onDeletedMessages()`.
 - Create once (lazily). If the class is absent, silently skip.
+- Cache the first resolution result for the process lifetime, including lookup and construction failures. An unexpected first failure disables Expo forwarding until the process restarts. Invocation failures after a successful resolution leave the cached delegate available for subsequent callbacks.
 - Isolate Expo class and method lookup, delegate construction and invocation in `try/catch (Throwable)`. This includes `InvocationTargetException` from reflected constructors or methods. Handle the failure within the optional Expo path, after the Reteno callback has run. Any diagnostic should avoid message payloads and tokens.
 - Verified: the same `FirebaseMessagingDelegate` class, the `(Context)` constructor and the three methods exist in `expo-notifications` 0.32.17, 57.0.26 and 58.1.12 (re-check on each supported version before release).
 - **R8/ProGuard:** Expo Notifications 57.0.26 and 58.1.12 already apply `-keep class expo.modules.notifications.** {*;}` through `consumerProguardFiles`. Version 0.32.17 (Expo 54) ships that file without wiring it in its Android build. Cover Expo 54 by shipping a narrow `consumer-rules.pro` in our SDK, wired through `consumerProguardFiles`, that keeps the reflected class, its `(Context)` constructor and the three reflected methods. The rule is redundant on the verified 57 and 58 versions. Validate it in a minified Expo 54 release build.
@@ -111,16 +112,15 @@ Design:
 
 - Add a section about coexistence with `expo-notifications` to `docs/push-notifications.md`, `docs/android.md`, `docs/ios.md`.
 - Document the platform-specific routing. iOS delivers Reteno foreground and tap events to Expo as well, while Reteno controls presentation when the forwarder owns the delegate slot. Android routes Reteno pushes exclusively through the Reteno service to avoid duplicate display.
-- Remove or qualify the "call `registerForRemoteNotifications()` at startup" guidance where it conflicts.
 - `docs/troubleshooting.md`: symptoms "taps on customer pushes do not arrive" and "push disappears in the foreground on Android".
-- CHANGELOG: new 3.1.0 entry.
+- Summarize the coexistence changes and verification status in the 3.1.0 release notes.
 
 ## 5. Execution plan
 
 1. Implement on the existing `v3.1.0` branch, based on tag `v3.0.0`.
 2. Prepare `TestApp` with `expo-notifications`, controls for verification, a configurable `setNotificationHandler` and listeners.
 3. Prototype iOS forwarding on Expo 54, 57 and 58 using an `ExpoAppDelegateSubscriber` registered under `apple.appDelegateSubscribers`. Verify on device that its launch hook sees the autolinked Expo delegate. Prioritize cold-start delivery, presentation ownership, repeated registration and cycle protection when Expo 58 reinstalls its own delegate.
-4. iOS: implement the launch subscriber, its module configuration entry, `RetenoForwardingDelegate` and the `registerForRemoteNotifications` changes (4.2). The subscriber path uses the generated AppDelegate's existing Expo lifecycle dispatch.
+4. iOS: implement the launch subscriber, its module configuration entry, `RetenoNotificationForwarder` and the `registerForRemoteNotifications` changes (4.2). The subscriber path uses the generated AppDelegate's existing Expo lifecycle dispatch.
 5. Android: `RetenoMessagingService` with delegation (4.1) and `consumer-rules.pro` (keep rules for the reflected class, constructor and methods, wired via `consumerProguardFiles`).
 6. Build iOS and Android (`TestApp`) on Expo 54 and 58 at minimum, including an **Expo 54 Android release build with R8 enabled**. Run the iOS prototype on 57 as well.
    - The R8 check needs a **non-debuggable** release build: R8 does not obfuscate a debuggable build, so renaming would not happen and the keep rules would pass untested. `TestApp/app.config.js` makes release debuggable by default. Regenerate the native project with `RETENO_RELEASE_DEBUGGABLE=0 npx expo prebuild --clean` and keep `android.enableMinifyInReleaseBuilds=true`.
@@ -128,7 +128,7 @@ Design:
    - The current `TestApp` uses Expo 58, where `expo-notifications` already keeps its classes. The check that matters is on Expo 54, which needs a separate Expo 54 app.
    - After the 3.1.0 R8 check, remove the temporary `RETENO_RELEASE_DEBUGGABLE` override from `TestApp/app.config.js`, including the `RELEASE_DEBUGGABLE` constant and its conditional in `withReleaseBuildDebuggable`.
 7. Run the required tests from section 6.1. Optional: run section 6.2 when a non-Reteno push source is available, or hand it to the customer.
-8. Documentation and CHANGELOG, bump version to 3.1.0.
+8. Update the documentation, bump the version to 3.1.0 and prepare the release notes.
 9. Separately: prepare a proposal for the iOS team about chaining in `UserNotificationService` (not a blocker).
 
 ## 6. Tests
