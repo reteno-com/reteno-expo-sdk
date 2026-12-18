@@ -16,7 +16,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const { compileModsAsync } = require("expo/config-plugins");
+const { compileModsAsync, IOSConfig } = require("expo/config-plugins");
 const withReteno = require("../build").default;
 
 const FIXTURES_DIR = path.join(__dirname, "..", "__fixtures__");
@@ -170,6 +170,36 @@ for (const name of FIXTURES) {
     assert.ok(!warnings.some((w) => w.includes("googleServicesFile")), "no warning when googleServicesFile is set");
   });
 }
+
+test("Expo keeps the extension device family unchanged on a second iPhone-only prebuild", async () => {
+  const root = copyFixture("sdk-58");
+  const appPath = path.join(root, "app.json");
+  const app = JSON.parse(read(root, "app.json"));
+  delete app.expo.ios.supportsTablet;
+  fs.writeFileSync(appPath, JSON.stringify(app));
+
+  const { files: first } = await runPlugin(root, { service: "apns" });
+  const expoConfig = IOSConfig.DeviceFamily.withDeviceFamily({
+    ...app.expo,
+    _internal: { projectRoot: root },
+  });
+  await compileModsAsync(expoConfig, {
+    projectRoot: root,
+    platforms: ["ios"],
+    assertMissingModProviders: false,
+  });
+  const { files: second } = await runPlugin(root, { service: "apns" });
+
+  for (const target of ["NotificationServiceExtension", "NotificationContentExtension"]) {
+    const bundleId = `PRODUCT_BUNDLE_IDENTIFIER = "${app.expo.ios.bundleIdentifier}.${target}";`;
+    const firstFamilies = first.pbxproj.split(bundleId).slice(1)
+      .map((config) => config.match(/TARGETED_DEVICE_FAMILY = ([^;]+);/)?.[1]);
+    const secondFamilies = second.pbxproj.split(bundleId).slice(1)
+      .map((config) => config.match(/TARGETED_DEVICE_FAMILY = ([^;]+);/)?.[1]);
+    assert.deepEqual(firstFamilies, ['"1"', '"1"'], target);
+    assert.deepEqual(secondFamilies, firstFamilies, target);
+  }
+});
 
 test("warns (does not fail) when android.googleServicesFile is missing", async () => {
   const root = copyFixture(FIXTURES[FIXTURES.length - 1]);

@@ -9,7 +9,7 @@ import { iosConfig } from "./constants";
 import crypto from "crypto";
 import path from "path";
 import { FileService } from "./FileService";
-import { ExportedConfigWithProps } from "expo/config-plugins";
+import { ExportedConfigWithProps, IOSConfig } from "expo/config-plugins";
 
 // Returns update EAS Configuration
 export default function getEasManagedCredentialsConfigExtra(config: any): {
@@ -606,7 +606,10 @@ export function addNotificationServiceExtensionTarget(
   props?: RetenoIOSProps & RetenoExtensionProps,
 ) {
   const xcodeProject = newConfig.modResults;
-  const { targetedDeviceFamily, deploymentTarget } = iosConfig;
+  const { deploymentTarget } = iosConfig;
+  const targetedDeviceFamily = IOSConfig.DeviceFamily.formatDeviceFamilies(
+    IOSConfig.DeviceFamily.getDeviceFamilies(newConfig)
+  );
   const appDeploymentTarget = getAppDeploymentTarget(xcodeProject);
   const { target, files, source, infoPlist } = iosConfig.nse;
 
@@ -727,7 +730,10 @@ export function addNotificationContentExtensionTarget(
 ) {
   const xcodeProject = newConfig.modResults;
 
-  const { targetedDeviceFamily, deploymentTarget } = iosConfig;
+  const { deploymentTarget } = iosConfig;
+  const targetedDeviceFamily = IOSConfig.DeviceFamily.formatDeviceFamilies(
+    IOSConfig.DeviceFamily.getDeviceFamilies(newConfig)
+  );
   const appDeploymentTarget = getAppDeploymentTarget(xcodeProject);
   const { target, files, source, infoPlist, entitlements } = iosConfig.nce;
 

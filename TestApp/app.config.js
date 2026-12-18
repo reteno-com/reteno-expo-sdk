@@ -66,7 +66,7 @@ function withReleaseBuildDebuggable(config) {
   }
   return withAppBuildGradle(config, (c) => {
     c.modResults.contents = c.modResults.contents.replace(
-      /(release\s*\{)/,
+      /(release\s*\{)(?:\s+debuggable\s+true\b)*/,
       "$1\n            debuggable true"
     );
     return c;

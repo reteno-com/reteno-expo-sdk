@@ -19,7 +19,6 @@ export const iosConfig = {
     entitlements: "NotificationContentExtension.entitlements",
     infoPlist: "NotificationContentExtension-Info.plist",
   },
-  targetedDeviceFamily: `"1,2"`,
   deploymentTarget: "15.1",
   snippets: {
     messaging: {
