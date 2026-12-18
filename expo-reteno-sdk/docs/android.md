@@ -130,6 +130,12 @@ https://docs.reteno.com/docs/connect-your-mobile-app
 
 After that you can run your app on a physical Android device and test push notifications.
 
+## Use with `expo-notifications`
+
+Starting with v3.1.0, when Firebase selects `RetenoMessagingService`, Reteno handles the callbacks first. Reteno pushes stay on the Reteno path. Other pushes also reach `expo-notifications`, and FCM token refreshes feed its `addPushTokenListener`.
+
+If another Firebase Messaging service also handles `MESSAGING_EVENT`, check the merged Android manifest and verify which service receives callbacks on the device. See [Push notifications](./push-notifications.md#use-with-expo-notifications) for event handling and foreground display.
+
 ## Plugin props
 
 | Prop | Type | Required | Description |

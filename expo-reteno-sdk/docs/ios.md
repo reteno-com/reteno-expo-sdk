@@ -130,6 +130,12 @@ npx expo run:ios
 
 `expo-reteno-sdk` is not supported in Expo Go.
 
+## Use with `expo-notifications`
+
+Starting with v3.1.0, when Expo's notification delegate is installed at launch, Reteno wraps it so foreground events and taps reach both SDKs. Reteno controls foreground presentation for its own pushes, and Expo's `setNotificationHandler` controls presentation for service pushes.
+
+The forwarder recognizes Expo's delegate. If another SDK owns the delegate, `Reteno.registerForRemoteNotifications()` can still replace it after permission is granted. See [Push notifications](./push-notifications.md#use-with-expo-notifications) for setup and listener behavior.
+
 ## EAS Build (important for iOS extensions)
 
 If you build with **EAS Build** (managed credentials), define iOS app extensions in Expo config.

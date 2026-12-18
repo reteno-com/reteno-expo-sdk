@@ -18,7 +18,7 @@ class RetenoMessagingService : RetenoFirebaseMessagingService() {
 
   override fun onMessageReceived(message: RemoteMessage) {
     super.onMessageReceived(message)
-    if (!isReteno(message)) {
+    if (!isRetenoMessage(message)) {
       ExpoNotificationsBridge.onMessageReceived(applicationContext, message)
     }
   }
@@ -26,12 +26,5 @@ class RetenoMessagingService : RetenoFirebaseMessagingService() {
   override fun onDeletedMessages() {
     super.onDeletedMessages()
     ExpoNotificationsBridge.onDeletedMessages(applicationContext)
-  }
-
-  private fun isReteno(message: RemoteMessage): Boolean =
-    message.data.containsKey(KEY_ES_INTERACTION_ID)
-
-  private companion object {
-    const val KEY_ES_INTERACTION_ID = "es_interaction_id"
   }
 }
