@@ -3,24 +3,6 @@ import Foundation
 import Reteno
 import UserNotifications
 
-/// Runs `block` once. Safe to call from any thread; later calls are ignored.
-final class OnceCompletion<Value> {
-	private let lock = NSLock()
-	private var handler: ((Value) -> Void)?
-
-	init(_ handler: @escaping (Value) -> Void) {
-		self.handler = handler
-	}
-
-	func call(_ value: Value) {
-		lock.lock()
-		let pending = handler
-		handler = nil
-		lock.unlock()
-		pending?(value)
-	}
-}
-
 /// Keeps `expo-notifications` working next to Reteno.
 ///
 /// `UNUserNotificationCenter` has a single delegate, and Reteno takes it in `registerForRemoteNotifications`.
@@ -40,7 +22,7 @@ final class RetenoNotificationForwarder: NSObject, UNUserNotificationCenterDeleg
 	/// Expo's delegate. Retained strongly: the notification center keeps its delegate weakly.
 	private var previous: UNUserNotificationCenterDelegate?
 	/// Events being handled on the main queue; guards against re-entry through Expo's chained delegate.
-	private var inFlight = Set<String>()
+	private let inFlight = ReentryGuard()
 
 	private override init() {
 		super.init()
@@ -91,38 +73,34 @@ final class RetenoNotificationForwarder: NSObject, UNUserNotificationCenterDeleg
 		let system = OnceCompletion(completionHandler)
 		runOnMain {
 			let key = "willPresent|" + notification.request.identifier
-			guard !self.inFlight.contains(key) else {
-				system.call([])
-				return
-			}
-			self.inFlight.insert(key)
-			defer { self.inFlight.remove(key) }
+			let entered = self.inFlight.perform(key) {
+				let isReteno = Self.isRetenoPush(notification.request.content.userInfo)
+				// Another delegate (Expo 58) owns the slot and chained us: answer only for the Reteno leg.
+				let chained = center.delegate !== self
 
-			let isReteno = Self.isRetenoPush(notification.request.content.userInfo)
-			// Another delegate (Expo 58) owns the slot and chained us: answer only for the Reteno leg.
-			let chained = center.delegate !== self
-
-			if chained {
-				if isReteno {
-					self.reteno.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { system.call($0) })
-				} else {
-					self.reteno.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { _ in })
-					system.call([])
+				if chained {
+					if isReteno {
+						self.reteno.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { system.call($0) })
+					} else {
+						self.reteno.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { _ in })
+						system.call([])
+					}
+					return
 				}
-				return
-			}
 
-			if isReteno {
-				// Expo listeners get the event; Reteno decides how the push is presented.
-				self.previous?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { _ in })
-				let answered: Void? = self.reteno.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { system.call($0) })
-				if answered == nil { system.call([]) }
-			} else {
-				// Keep Reteno's receive callbacks; the previous delegate decides how the push is presented.
-				self.reteno.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { _ in })
-				let answered: Void? = self.previous?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { system.call($0) })
-				if answered == nil { system.call([]) }
+				if isReteno {
+					// Expo listeners get the event; Reteno decides how the push is presented.
+					self.previous?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { _ in })
+					let answered: Void? = self.reteno.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { system.call($0) })
+					if answered == nil { system.call([]) }
+				} else {
+					// Keep Reteno's receive callbacks; the previous delegate decides how the push is presented.
+					self.reteno.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { _ in })
+					let answered: Void? = self.previous?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: { system.call($0) })
+					if answered == nil { system.call([]) }
+				}
 			}
+			if !entered { system.call([]) }
 		}
 	}
 
@@ -134,30 +112,26 @@ final class RetenoNotificationForwarder: NSObject, UNUserNotificationCenterDeleg
 		let system = OnceCompletion<Void>({ completionHandler() })
 		runOnMain {
 			let key = "didReceive|" + response.notification.request.identifier + "|" + response.actionIdentifier
-			// Nested call: the delegate that chained us completes the system handler itself.
-			guard !self.inFlight.contains(key) else { return }
-			self.inFlight.insert(key)
-			defer { self.inFlight.remove(key) }
-
-			let chained = center.delegate !== self
-			self.reteno.userNotificationCenter?(center, didReceive: response, withCompletionHandler: {})
-			if chained {
-				// Expo keeps and calls its own completion; do not touch the one it passed.
-				return
+			// Nested call (not entered): the delegate that chained us completes the system handler itself.
+			self.inFlight.perform(key) {
+				let chained = center.delegate !== self
+				self.reteno.userNotificationCenter?(center, didReceive: response, withCompletionHandler: {})
+				if chained {
+					// Expo keeps and calls its own completion; do not touch the one it passed.
+					return
+				}
+				self.previous?.userNotificationCenter?(center, didReceive: response, withCompletionHandler: {})
+				system.call(())
 			}
-			self.previous?.userNotificationCenter?(center, didReceive: response, withCompletionHandler: {})
-			system.call(())
 		}
 	}
 
 	func userNotificationCenter(_ center: UNUserNotificationCenter, openSettingsFor notification: UNNotification?) {
 		runOnMain {
-			let key = "openSettingsFor"
-			guard !self.inFlight.contains(key) else { return }
-			self.inFlight.insert(key)
-			defer { self.inFlight.remove(key) }
-			guard center.delegate === self else { return }
-			self.previous?.userNotificationCenter?(center, openSettingsFor: notification)
+			self.inFlight.perform("openSettingsFor") {
+				guard center.delegate === self else { return }
+				self.previous?.userNotificationCenter?(center, openSettingsFor: notification)
+			}
 		}
 	}
 
