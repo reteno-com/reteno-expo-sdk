@@ -300,6 +300,10 @@ public class ExpoRetenoSdkModule: Module {
 		AsyncFunction("registerForRemoteNotifications") { () -> Void in
 			Reteno.userNotificationService.registerForRemoteNotifications(
 				with: [.sound, .alert, .badge],
+				userResponse: { _ in
+					// Reteno has just taken the notification center delegate; give Expo's delegate its events back.
+					RetenoNotificationForwarder.shared.restoreIfNeeded()
+				}
 			)
 		}
 		

@@ -29,7 +29,14 @@ const NETWORK_SECURITY_CONFIG_XML = `<?xml version="1.0" encoding="utf-8"?>
 </network-security-config>
 `;
 
+// Release builds are debuggable by default for local testing. R8 does not obfuscate a
+// debuggable build, so to verify keep rules run prebuild with RETENO_RELEASE_DEBUGGABLE=0.
+const RELEASE_DEBUGGABLE = process.env.RETENO_RELEASE_DEBUGGABLE !== "0";
+
 function withReleaseBuildDebuggable(config) {
+  if (!RELEASE_DEBUGGABLE) {
+    return config;
+  }
   return withAppBuildGradle(config, (c) => {
     c.modResults.contents = c.modResults.contents.replace(
       /(release\s*\{)/,

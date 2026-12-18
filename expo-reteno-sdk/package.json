@@ -50,6 +50,7 @@
   "files": [
     "build",
     "android/build.gradle",
+    "android/consumer-rules.pro",
     "android/src",
     "ios",
     "plugin/build",

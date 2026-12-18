@@ -1,9 +1,20 @@
 {
-  "platforms": ["ios", "android", "web"],
+  "platforms": [
+    "ios",
+    "android",
+    "web"
+  ],
   "apple": {
-    "modules": ["ExpoRetenoSdkModule"]
+    "modules": [
+      "ExpoRetenoSdkModule"
+    ],
+    "appDelegateSubscribers": [
+      "RetenoNotificationsAppDelegateSubscriber"
+    ]
   },
   "android": {
-    "modules": ["expo.modules.retenosdk.ExpoRetenoSdkModule"]
+    "modules": [
+      "expo.modules.retenosdk.ExpoRetenoSdkModule"
+    ]
   }
 }
