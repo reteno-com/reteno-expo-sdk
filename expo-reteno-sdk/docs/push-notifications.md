@@ -25,6 +25,22 @@ useEffect(() => {
 }, []);
 ```
 
+## Use with `expo-notifications`
+
+> Available since `expo-reteno-sdk` `v3.1.0`.
+
+If your app already handles its own pushes (for example payment or access notifications) with `expo-notifications`, both libraries can run side by side. Keep calling `Reteno.registerForRemoteNotifications()` as described above; keep your `expo-notifications` listeners and `setNotificationHandler`.
+
+**iOS.** `UNUserNotificationCenter` has a single delegate. When `expo-notifications` owns it at launch, the SDK installs a forwarding delegate that passes events to both Reteno and Expo:
+
+- taps and foreground events for your own pushes still reach `expo-notifications`;
+- for Reteno pushes (payload contains a string `es_interaction_id`) Reteno decides how the push is presented in the foreground, and Expo listeners still receive the event;
+- for other pushes your `setNotificationHandler` decides how they are presented. The Reteno JS callbacks `setOnRetenoPushReceivedListener` and `setOnRetenoPushClickedListener` can also fire for them.
+
+Compatibility is guaranteed only for the delegate of `expo-notifications`; the forwarder wraps nothing else. If another library owns the `UNUserNotificationCenter` delegate, `Reteno.registerForRemoteNotifications()` still replaces it once permission is granted, as in 3.0.0.
+
+**Android.** `RetenoMessagingService` receives all FCM messages and always processes them first. Reteno pushes are displayed by Reteno only. Other pushes also fire `reteno-custom-push-received` and are forwarded to `expo-notifications`, together with token refreshes, so `addPushTokenListener` keeps working. `expo-notifications` is optional; without it nothing changes.
+
 ## Get initial notification
 
 When your app is launched by clicking a Reteno push notification, read the launch payload with `getInitialNotification()`. On iOS, this also covers a notification click received during native startup before JavaScript subscribed to click events.

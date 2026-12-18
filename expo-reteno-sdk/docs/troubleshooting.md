@@ -210,3 +210,11 @@ npx expo prebuild --clean
 ```
 
 This regenerates the native Android project with the updated manifest configuration.
+
+## Pushes sent by the app itself stop arriving next to Reteno
+
+Symptoms: with `expo-notifications` installed, taps on your own pushes no longer reach its listeners (iOS), or your own pushes disappear while the app is open (Android).
+
+- Update to `expo-reteno-sdk` 3.1.0 or later. It forwards notification events to `expo-notifications` on both platforms (see [Use with `expo-notifications`](./push-notifications.md#use-with-expo-notifications)).
+- iOS: only the delegate of `expo-notifications` is wrapped. If another library installs its own `UNUserNotificationCenter` delegate, it still conflicts with Reteno's.
+- Android: if another Firebase Messaging service with the same priority is present (for example `@react-native-firebase/messaging`), check the merged manifest to see which service Firebase selects.
