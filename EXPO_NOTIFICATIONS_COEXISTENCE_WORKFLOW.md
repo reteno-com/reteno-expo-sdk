@@ -1,6 +1,20 @@
 # Workflow: coexistence of `expo-reteno-sdk` with `expo-notifications` (iOS + Android)
 
-Status: **draft for review**. None of the implementation below has been built or run on a device.
+Status: **implemented, compiles on both platforms, not yet verified on a device**.
+
+Implementation status:
+
+| Step (section 5) | State |
+|---|---|
+| Android: `RetenoMessagingService`, `ExpoNotificationsBridge`, `consumer-rules.pro` | Done. `compileDebugKotlin` passes in `TestApp` (Expo 58) |
+| iOS: `RetenoNotificationForwarder`, `RetenoNotificationsAppDelegateSubscriber`, `appDelegateSubscribers` entry, `registerForRemoteNotifications` restore | Done. `xcodebuild` of the `ExpoRetenoSdk` pod passes (simulator, Expo 58) |
+| Documentation (`push-notifications.md`, `troubleshooting.md`) | Done (short form); `android.md`/`ios.md` not yet extended |
+| Version bump to 3.1.0 | Done (`package.json` files, `docs/README.md`) |
+| `TestApp` with `expo-notifications` and the section 6 tests | **Not done** |
+| iOS prototype checks on Expo 54/57 (class names, subscriber order, cold start) | **Not done** |
+| Expo 54 Android release build with R8 | **Not done** |
+| `test_spec` and unit tests for `OnceCompletion` / re-entry guard | **Not done** (open question 3) |
+
 Target release: **3.1.0** (new, backward-compatible behavior; see "Versioning").
 Base version: tag `v3.0.0`. Working branch: `v3.1.0`.
 
@@ -109,7 +123,11 @@ Design:
 4. iOS: implement the launch subscriber, its module configuration entry, `RetenoForwardingDelegate` and the `registerForRemoteNotifications` changes (4.2). The subscriber path uses the generated AppDelegate's existing Expo lifecycle dispatch.
 5. Android: `RetenoMessagingService` with delegation (4.1) and `consumer-rules.pro` (keep rules for the reflected class, constructor and methods, wired via `consumerProguardFiles`).
 6. Build iOS and Android (`TestApp`) on Expo 54 and 58 at minimum, including an **Expo 54 Android release build with R8 enabled**. Run the iOS prototype on 57 as well.
-7. Run the tests from section 6.
+   - The R8 check needs a **non-debuggable** release build: R8 does not obfuscate a debuggable build, so renaming would not happen and the keep rules would pass untested. `TestApp/app.config.js` makes release debuggable by default. Regenerate the native project with `RETENO_RELEASE_DEBUGGABLE=0 npx expo prebuild --clean` and keep `android.enableMinifyInReleaseBuilds=true`.
+   - After the build, check `android/app/build/outputs/mapping/release/mapping.txt`: `expo.modules.notifications.service.delegates.FirebaseMessagingDelegate`, its `(Context)` constructor and `onMessageReceived`, `onNewToken`, `onDeletedMessages` must map to themselves.
+   - The current `TestApp` uses Expo 58, where `expo-notifications` already keeps its classes. The check that matters is on Expo 54, which needs a separate Expo 54 app.
+   - After the 3.1.0 R8 check, remove the temporary `RETENO_RELEASE_DEBUGGABLE` override from `TestApp/app.config.js`, including the `RELEASE_DEBUGGABLE` constant and its conditional in `withReleaseBuildDebuggable`.
+7. Run the required tests from section 6.1. Optional: run section 6.2 when a non-Reteno push source is available, or hand it to the customer.
 8. Documentation and CHANGELOG, bump version to 3.1.0.
 9. Separately: prepare a proposal for the iOS team about chaining in `UserNotificationService` (not a blocker).
 
@@ -117,33 +135,49 @@ Design:
 
 On real devices (APNs development and production, Android). Event **reception** and **display** are verified separately.
 
+### 6.1 Required: Reteno pushes and push-independent checks
+
+The test environment can send only Reteno pushes. These scenarios need no other push source.
+
+| Scenario | Expected |
+|---|---|
+| iOS: Reteno push, tap (background, terminated) | Click recorded in Reteno, link/in-app opens; Expo listener also receives it |
+| iOS: cold-start tap on a Reteno push | Reteno records the click, `Reteno.getInitialNotification()` returns the payload, **and** the Expo listener/last response is populated |
+| iOS: Reteno push in foreground, with and without an Expo JS handler | Reteno's presentation options win. Expo's received listener also fires |
+| iOS: `didReceive` and `willPresent` with duplicate child completions (Reteno push) | Count exactly one invocation of the system completion per event. Verify that only the presentation owner's options are used, including a late Expo reply |
+| iOS: repeated `registerForRemoteNotifications()` | Forwarding is restored with the same forwarder and previous delegate |
+| iOS: authorization denied | The delegate slot stays as it was, with no restoration or replacement |
+| iOS 58: Expo reinstalls its delegate, then Reteno registers again (Reteno push) | Forwarding terminates in both delegate ownership states. **Forwarder owns the slot:** exactly one system completion, exactly one Reteno click-tracking event and one delivery to Expo. **Expo owns the slot:** Expo's `EmitterModule` and its manager each call the system completion, so Expo alone produces at least two calls (existing Expo behavior). Verify that the forwarder adds no completion call (Reteno gets a no-op completion and the handler supplied by Expo is not invoked), exactly one Reteno click-tracking event and one delivery to Expo. Test foreground replies with and without an active Expo handler, including when Expo relies on the chained reply. The forwarder's presentation policy resumes when it is restored |
+| iOS: token in Reteno | Present (via plugin `AppDelegate`) |
+| iOS: app without `expo-notifications`, including a relaunch after APNs registration | No forwarder is installed. Reteno's native callbacks and presentation continue to work |
+| iOS: non-Expo third-party delegate installed before the subscriber's launch hook | The forwarder is **not** installed; behavior is as in 3.0.0 |
+| Android: Reteno push | Shown by the SDK, delivery recorded, Expo does not duplicate it |
+| Android: FCM token rotation (`onNewToken`) | Token reaches Reteno **and** `addPushTokenListener`; `getDevicePushTokenAsync()` returns the current token |
+| Android: Expo 54 non-debuggable release build with R8 enabled (see section 5, step 6) | `mapping.txt` keeps the reflected class and members unrenamed. Reflection resolves the Expo delegate and all three methods. Exercise a Reteno push, token rotation and the dropped-messages callback |
+| Android: reflected Expo constructor or `onNewToken` throws | The error stays in the optional Expo path. Reteno has already processed the token |
+| Android: app without `expo-notifications` | Unchanged, no reflection errors |
+
+Coverage gap: on Android, Reteno pushes never reach the Expo delegate (4.1), so in 6.1 only token rotation exercises the Android Expo path. The customer's main Android symptom (a service push disappears in the foreground) is verified only in 6.2. Until 6.2 runs, the Android message forwarding is checked by review and compilation only.
+
+### 6.2 Optional: non-Reteno (service) pushes
+
+Run when a non-Reteno push source is available, for example a test message from the Firebase console or the FCM HTTP v1 API on Android, or `xcrun simctl push` with an `.apns` payload on the iOS simulator (the simulator does not cover APNs delivery or cold start reliably, so treat it as a smoke test). Otherwise ask the customer to run these scenarios on their build.
+
 | Scenario | Expected |
 |---|---|
 | iOS: tap on a service push (foreground, background) | `addNotificationResponseReceivedListener` fires |
 | iOS: cold-start tap on a service push | The last notification response is available through the Expo API after launch (`getLastNotificationResponse`/`getLastNotificationResponseAsync`, per installed version) **and**, separately, the listener fires when subscribed early |
 | iOS: service push in foreground | Shown according to the customer's `setNotificationHandler` |
-| iOS: Reteno push, tap (background, terminated) | Click recorded in Reteno, link/in-app opens; Expo listener also receives it |
-| iOS: cold-start tap on a Reteno push | Reteno records the click, `Reteno.getInitialNotification()` returns the payload, **and** the Expo listener/last response is populated |
-| iOS: repeated `registerForRemoteNotifications()` | Forwarding is restored with the same forwarder and previous delegate |
-| iOS: authorization denied | The delegate slot stays as it was, with no restoration or replacement |
-| iOS: Reteno push in foreground, with and without an Expo JS handler | Reteno's presentation options win. Expo's received listener also fires |
 | iOS: non-Reteno push in foreground or tapped | Expo receives the event. The existing Reteno JS received callback can fire, while Reteno click tracking ignores non-Reteno payloads |
-| iOS: `didReceive` and `willPresent` with duplicate child completions | Count exactly one invocation of the system completion per event. Verify that only the presentation owner's options are used, including a late Expo reply |
-| iOS 58: Expo reinstalls its delegate, then Reteno registers again | Forwarding terminates in both delegate ownership states. Verify for taps on both Reteno and service pushes; click tracking applies to Reteno pushes only. **Forwarder owns the slot:** exactly one system completion, exactly one Reteno click-tracking event and one delivery to Expo. **Expo owns the slot:** Expo's `EmitterModule` and its manager each call the system completion, so Expo alone produces at least two calls (existing Expo behavior). Verify that the forwarder adds no completion call (Reteno gets a no-op completion and the handler supplied by Expo is not invoked), exactly one Reteno click-tracking event and one delivery to Expo. Test foreground replies with and without an active Expo handler, including when Expo relies on the chained reply. The forwarder's presentation policy resumes when it is restored |
-| iOS: token in Reteno | Present (via plugin `AppDelegate`) |
-| iOS: app without `expo-notifications`, including a relaunch after APNs registration | No forwarder is installed. Reteno's native callbacks and presentation continue to work |
-| iOS: non-Expo third-party delegate installed before the subscriber's launch hook | The forwarder is **not** installed; behavior is as in 3.0.0 |
-| iOS: Reteno-style payload with a non-string (numeric) `es_interaction_id` | Treated as a non-Reteno push by both the forwarder and Reteno's parser: no Reteno click tracking, Expo receives the event. With the forwarder in the slot, the system completion is called exactly once (for the Expo-owned slot, see the iOS 58 row) |
+| iOS 58: Expo reinstalls its delegate (service push) | Same completion expectations as the 6.1 iOS 58 row, without click tracking |
+| iOS: Reteno-style payload with a non-string (numeric) `es_interaction_id` | Treated as a non-Reteno push by both the forwarder and Reteno's parser: no Reteno click tracking, Expo receives the event. With the forwarder in the slot, the system completion is called exactly once (for the Expo-owned slot, see the 6.1 iOS 58 row) |
 | Android: `notification` push in foreground | Event reaches `expo-notifications` listener; display follows its handler |
 | Android: data-only push | Event **received** (verify separately) and **displayed** only when the payload and handler policy say so |
 | Android: non-Reteno push | `reteno-custom-push-received` still fires, **with and without** `expo-notifications` installed; with it, the Expo listener also receives the push |
-| Android: Reteno push | Shown by the SDK, delivery recorded, Expo does not duplicate it |
-| Android: FCM token rotation (`onNewToken`) | Token reaches Reteno **and** `addPushTokenListener`; `getDevicePushTokenAsync()` returns the current token |
-| Android: Expo 54 release build with R8 enabled | Reflection resolves the Expo delegate and all three methods. Exercise service-push delivery, token rotation and the dropped-messages callback |
-| Android: reflected Expo constructor or callback throws | The error stays in the optional Expo path. Reteno has already processed the token or message, and `reteno-custom-push-received` still fires for non-Reteno pushes |
-| Android: app without `expo-notifications` | Unchanged, no reflection errors |
+| Android: reflected Expo `onMessageReceived` throws | `reteno-custom-push-received` still fires for the non-Reteno push |
+| Android: Expo 54 release build with R8 enabled (service push) | The reflected `onMessageReceived` delivers the push to Expo |
 
-Customer-priority scenarios: Android foreground and token rotation; iOS tap from background and from cold start, for both service and Reteno pushes.
+Customer-priority scenarios: Android token rotation (6.1); Android foreground service push and iOS service-push taps from background and cold start (6.2); iOS Reteno taps from background and cold start (6.1). Because the customer's own reports concern service pushes, confirm 6.2 with the customer before closing the request.
 
 Security/robustness tests: malformed or empty payload, missing Expo class (reflection must not throw), repeated registration calls, no leakage of tokens/PII in logs (do not log payloads or tokens).
 
