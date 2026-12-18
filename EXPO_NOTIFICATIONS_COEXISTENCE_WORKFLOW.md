@@ -10,8 +10,9 @@ Implementation status:
 | iOS: `RetenoNotificationForwarder`, `RetenoNotificationsAppDelegateSubscriber`, `appDelegateSubscribers` entry, `registerForRemoteNotifications` restore | Done. `xcodebuild` of the `ExpoRetenoSdk` pod passes (simulator, Expo 58) |
 | Documentation (`push-notifications.md`, `troubleshooting.md`, `android.md`, `ios.md`) | Done |
 | Version bump to 3.1.0 | Done (`package.json` files, `docs/README.md`) |
-| `TestApp` with `expo-notifications` and the section 6 tests | **Not done** |
+| `TestApp` with `expo-notifications` (screen, listeners, Reteno-only / coexistence build modes) | Done. Both platforms build in coexistence mode (Expo 58). Reteno-only mode: verification in progress. The section 6 scenarios on a device are **not done** |
 | iOS prototype checks on Expo 54/57 (class names, subscriber order, cold start) | **Not done** |
+| Expo 54 with New Architecture (required): iOS and Android builds in Reteno-only and coexistence modes, forwarder install, Reteno push tap | **Not done** |
 | Expo 54 Android release build with R8 | **Not done** |
 | `test_spec` and unit tests for `OnceCompletion` / re-entry guard | **Not done** (open question 3) |
 
@@ -126,6 +127,8 @@ Design:
    - The R8 check needs a **non-debuggable** release build: R8 does not obfuscate a debuggable build, so renaming would not happen and the keep rules would pass untested. `TestApp/app.config.js` makes release debuggable by default. Regenerate the native project with `RETENO_RELEASE_DEBUGGABLE=0 npx expo prebuild --clean` and keep `android.enableMinifyInReleaseBuilds=true`.
    - After the build, check `android/app/build/outputs/mapping/release/mapping.txt`: `expo.modules.notifications.service.delegates.FirebaseMessagingDelegate`, its `(Context)` constructor and `onMessageReceived`, `onNewToken`, `onDeletedMessages` must map to themselves.
    - The current `TestApp` uses Expo 58, where `expo-notifications` already keeps its classes. The check that matters is on Expo 54, which needs a separate Expo 54 app.
+   - **Expo 54 with New Architecture is a required check.** Expo 54 enables the New Architecture by default (`newArchEnabled: true`); confirm that the generated project really runs with it (`newArchEnabled` in `app.json`, Hermes, no `RCT_NEW_ARCH_ENABLED=0` in the `Podfile`). Build iOS and Android in both modes (Reteno-only and Reteno + `expo-notifications`) and run the coexistence screen on that build, so that the launch subscriber, the forwarder, `ExpoNotificationsBridge` and the optional-module detection (`requireOptionalNativeModule`) are exercised under the New Architecture. The R8 release check above should use this same Expo 54 New Architecture app.
+   - Expo 54 with the Legacy Architecture (`newArchEnabled: false`) is compatibility-only (see `docs/README.md`) and optional for this feature; Expo 55 and newer are New Architecture only. Note that the iOS Legacy build compiles React Native 0.81 dependencies from source and can fail on newer Xcode versions independently of this SDK.
    - After the 3.1.0 R8 check, remove the temporary `RETENO_RELEASE_DEBUGGABLE` override from `TestApp/app.config.js`, including the `RELEASE_DEBUGGABLE` constant and its conditional in `withReleaseBuildDebuggable`.
 7. Run the required tests from section 6.1. Optional: run section 6.2 when a non-Reteno push source is available, or hand it to the customer.
 8. Update the documentation, bump the version to 3.1.0 and prepare the release notes.
@@ -154,6 +157,7 @@ The test environment can send only Reteno pushes. These scenarios need no other 
 | Android: Reteno push | Shown by the SDK, delivery recorded, Expo does not duplicate it |
 | Android: FCM token rotation (`onNewToken`) | Token reaches Reteno **and** `addPushTokenListener`; `getDevicePushTokenAsync()` returns the current token |
 | Android: Expo 54 non-debuggable release build with R8 enabled (see section 5, step 6) | `mapping.txt` keeps the reflected class and members unrenamed. Reflection resolves the Expo delegate and all three methods. Exercise a Reteno push, token rotation and the dropped-messages callback |
+| Expo 54 with New Architecture: iOS and Android, Reteno-only and coexistence builds (see section 5, step 6) | Both platforms build and launch. In coexistence mode the forwarder is installed at launch, a Reteno push tap reaches Reteno and the Expo listener, and Android token rotation reaches Reteno and `addPushTokenListener`. In Reteno-only mode no `expo-notifications` native code is present and nothing fails |
 | Android: reflected Expo constructor or `onNewToken` throws | The error stays in the optional Expo path. Reteno has already processed the token |
 | Android: app without `expo-notifications` | Unchanged, no reflection errors |
 
@@ -166,7 +170,7 @@ Run when a non-Reteno push source is available, for example a test message from 
 | Scenario | Expected |
 |---|---|
 | iOS: tap on a service push (foreground, background) | `addNotificationResponseReceivedListener` fires |
-| iOS: cold-start tap on a service push | The last notification response is available through the Expo API after launch (`getLastNotificationResponse`/`getLastNotificationResponseAsync`, per installed version) **and**, separately, the listener fires when subscribed early |
+| iOS: cold-start tap on a service push | After launch, read the last response with the synchronous `Notifications.getLastNotificationResponse()` in `expo-notifications` 58.x. Use `await Notifications.getLastNotificationResponseAsync()` only on older versions that lack the synchronous API. The async method is deprecated in 58.x. Separately, verify that the listener fires when subscribed early |
 | iOS: service push in foreground | Shown according to the customer's `setNotificationHandler` |
 | iOS: non-Reteno push in foreground or tapped | Expo receives the event. The existing Reteno JS received callback can fire, while Reteno click tracking ignores non-Reteno payloads |
 | iOS 58: Expo reinstalls its delegate (service push) | Same completion expectations as the 6.1 iOS 58 row, without click tracking |
@@ -193,6 +197,7 @@ Security/robustness tests: malformed or empty payload, missing Expo class (refle
 2. Additional FCM services with the same priority, for example a configuration with `@react-native-firebase/messaging`, can compete with Reteno for `MESSAGING_EVENT`. Inspect the merged manifest and verify the selected service if the integration includes another FCM provider.
 3. iOS cold-start delivery depends on installing the forwarder before launch finishes. Validate both service and Reteno taps on device. Expo 58 can subsequently reinstall itself, so test re-entry protection and restoration of the forwarder.
 4. Duplicate completions or an asynchronous reply from the non-authoritative delegate can break tap handling or foreground presentation. Verify callback counts and presentation ownership for both push types.
+5. Expo 54 runs on the New Architecture by default, and its React Native 0.81 toolchain differs from Expo 58. Launch-time subscriber dispatch, the optional-module detection and the build setup could behave differently there. Cover it with the required Expo 54 New Architecture check (section 5, step 6).
 
 ## 9. Versioning
 

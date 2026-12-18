@@ -2,11 +2,38 @@ const {
   withAppBuildGradle,
   withAndroidManifest,
   withDangerousMod,
+  withPodfile,
+  withSettingsGradle,
 } = require("expo/config-plugins");
 const fs = require("fs");
 const path = require("path");
 
 const ANDROID_VERSION = process.env.ANDROID_VERSION || "1.2.4";
+
+function withoutExpoNotifications(config) {
+  config = withPodfile(config, (c) => {
+    const exclusion = "use_expo_modules!(exclude: ['expo-notifications'])";
+    if (!c.modResults.contents.includes(exclusion)) {
+      const hook = /^([ \t]*)use_expo_modules![ \t]*$/m;
+      if (!hook.test(c.modResults.contents)) {
+        throw new Error("Cannot exclude expo-notifications: Podfile hook not found");
+      }
+      c.modResults.contents = c.modResults.contents.replace(hook, `$1${exclusion}`);
+    }
+    return c;
+  });
+  return withSettingsGradle(config, (c) => {
+    const exclusion = 'expoAutolinking.exclude = ["expo-notifications"]';
+    if (!c.modResults.contents.includes(exclusion)) {
+      const hook = /^(extensions\.configure\(com\.facebook\.react\.ReactSettingsExtension\))/m;
+      if (!hook.test(c.modResults.contents)) {
+        throw new Error("Cannot exclude expo-notifications: Gradle settings hook not found");
+      }
+      c.modResults.contents = c.modResults.contents.replace(hook, `${exclusion}\n\n$1`);
+    }
+    return c;
+  });
+}
 
 function withAndroidVersion(config, version) {
   return withAppBuildGradle(config, (c) => {
@@ -73,6 +100,9 @@ function withNetworkSecurityConfig(config) {
 }
 
 module.exports = ({ config }) => {
+  if (process.env.RETENO_EXPO_NOTIFICATIONS === "0") {
+    config = withoutExpoNotifications(config);
+  }
   config = withAndroidVersion(config, ANDROID_VERSION);
   config = withReleaseBuildDebuggable(config);
   config = withNetworkSecurityConfig(config);

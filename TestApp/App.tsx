@@ -5,6 +5,7 @@ import * as Application from "expo-application";
 import Reteno from "expo-reteno-sdk";
 import { useEffect } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
+import { hasExpoNotifications } from "src/expoNotificationsStore";
 import { addPushClickEvent } from "src/pushClickEventsStore";
 import { addLinkEvent } from "src/linkEventsStore";
 import {
@@ -15,6 +16,7 @@ import { EcommerceView } from "src/views/EcommerceView";
 import {
   ActionButtonsView,
   AppInboxMessagesView,
+  ExpoNotificationsView,
   InAppMessagesView,
   InstallationView,
   MenuView,
@@ -95,6 +97,14 @@ function RootStack() {
             component={ActionButtonsView}
             options={{ headerTitle: "Action Buttons" }}
           />
+
+          {hasExpoNotifications && (
+            <Stack.Screen
+              name="ExpoNotifications"
+              component={ExpoNotificationsView}
+              options={{ headerTitle: "expo-notifications" }}
+            />
+          )}
 
           <Stack.Screen
             name="Ecommerce"

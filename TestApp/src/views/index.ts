@@ -7,3 +7,4 @@ export * from "./RecommendationsView";
 export * from "./InAppMessagesView";
 export * from "./AppInboxMessagesView";
 export * from "./ActionButtonsView";
+export * from "./ExpoNotificationsView";

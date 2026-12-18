@@ -1,6 +1,7 @@
 import { useNavigation } from "@react-navigation/native";
 import { Platform, View } from "react-native";
 import { Block, Button, ScreenContainer } from "src/components";
+import { hasExpoNotifications } from "src/expoNotificationsStore";
 
 export const MenuView = () => {
   const { navigate } = useNavigation();
@@ -49,6 +50,13 @@ export const MenuView = () => {
             text="Action Buttons"
             onPress={() => navigate("ActionButtons")}
           />
+
+          {hasExpoNotifications && (
+            <Button
+              text="expo-notifications"
+              onPress={() => navigate("ExpoNotifications")}
+            />
+          )}
 
           <Button
             text="Ecommerce events"
