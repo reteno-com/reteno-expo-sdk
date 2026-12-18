@@ -16,6 +16,8 @@ The config plugin edits native iOS and Android files produced by `expo prebuild`
   - Android: only the manifest changes, Gradle files are untouched, a missing `android.googleServicesFile` only warns;
   - a missing AppDelegate anchor fails with a clear error.
 
+- **`__tests__/module-integration.test.js`**: static checks for the native-module part of the `expo-notifications` coexistence feature (3.1.0): the iOS launch subscriber is registered in `expo-module.config.json` and implemented, `registerForRemoteNotifications` restores the forwarder, the Android consumer ProGuard rules exist, are wired in `android/build.gradle`, are listed in the npm `files` and cover the members reflected by `ExpoNotificationsBridge`, and every fixture `AppDelegate` is an `ExpoAppDelegate` that calls `super.application(didFinishLaunching…)` (this is what dispatches the launch subscriber). It does not replace on-device checks.
+
 `src/__tests__` is currently empty (there are no unit tests for the JS API).
 
 ## Running
