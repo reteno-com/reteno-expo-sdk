@@ -13,7 +13,7 @@
 - iOS 15.1 or later (module minimum; Expo SDK 56 and newer require iOS 16.4, see Compatibility)
 - Android: Reteno functionality is available on Android 8.0 (API 26) and newer; the app itself can keep Expo's default `minSdkVersion`
 
-##### Native SDK versions in `expo-reteno-sdk` `v3.0.0`:
+##### Native SDK versions in `expo-reteno-sdk` `v3.1.0`:
 
 - Reteno Android SDK 2.12.1
 - Reteno iOS SDK 2.7.7
