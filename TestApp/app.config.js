@@ -8,7 +8,7 @@ const {
 const fs = require("fs");
 const path = require("path");
 
-const ANDROID_VERSION = process.env.ANDROID_VERSION || "1.2.4";
+const ANDROID_VERSION = process.env.ANDROID_VERSION || "1.2.6";
 
 function withoutExpoNotifications(config) {
   config = withPodfile(config, (c) => {
